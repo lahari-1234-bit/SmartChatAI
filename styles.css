@@ -1,0 +1,238 @@
+
+/* ==============================
+   SMARTCHAT AI - PREMIUM DARK UI
+   ============================== */
+
+:root {
+    --background: #0b0b14;
+    --sidebar: #11111d;
+    --surface: #191927;
+    --surface-hover: #232337;
+    --purple: #8b5cf6;
+    --purple-light: #a78bfa;
+    --text: #f4f2ff;
+    --muted: #9996b2;
+    --border: rgba(167, 139, 250, 0.15);
+}
+
+.stApp {
+    background: var(--background);
+    color: var(--text);
+    font-family: "Inter", "Segoe UI", sans-serif;
+}
+
+header[data-testid="stHeader"] {
+    background: transparent;
+}
+
+#MainMenu, footer {
+    visibility: hidden;
+}
+
+/* Main content */
+
+.block-container {
+    max-width: 1050px;
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+}
+
+/* Sidebar */
+
+section[data-testid="stSidebar"] {
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+}
+
+section[data-testid="stSidebar"] > div {
+    padding-top: 1.5rem;
+}
+
+section[data-testid="stSidebar"] * {
+    color: var(--text);
+}
+
+/* Titles */
+
+h1, h2, h3 {
+    color: var(--text) !important;
+    letter-spacing: -0.5px;
+}
+
+p, label {
+    color: var(--text);
+}
+
+/* Buttons */
+
+.stButton > button,
+.stFormSubmitButton > button {
+    background: linear-gradient(135deg, #7c3aed, #9333ea);
+    color: white !important;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 0.55rem 1rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background: linear-gradient(135deg, #8b5cf6, #a855f7);
+    border-color: #c4b5fd;
+    transform: translateY(-1px);
+}
+
+/* Text inputs */
+
+.stTextInput input,
+.stTextArea textarea {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 12px !important;
+}
+
+.stTextInput input:focus,
+.stTextArea textarea:focus {
+    border-color: var(--purple) !important;
+    box-shadow: 0 0 0 1px var(--purple) !important;
+}
+
+/* Chat messages */
+
+div[data-testid="stChatMessage"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+
+/* Chat input */
+
+div[data-testid="stChatInput"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+}
+
+div[data-testid="stChatInput"] textarea {
+    color: var(--text) !important;
+}
+
+/* Tabs */
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.stTabs [data-baseweb="tab"] {
+    color: var(--muted);
+    border-radius: 10px 10px 0 0;
+}
+
+.stTabs [aria-selected="true"] {
+    color: var(--purple-light) !important;
+    border-bottom: 2px solid var(--purple) !important;
+}
+
+/* Dividers */
+
+hr {
+    border-color: var(--border);
+}
+
+/* Alerts */
+
+div[data-testid="stAlert"] {
+    border-radius: 12px;
+}
+
+/* Custom design elements */
+
+.brand {
+    font-size: 1.6rem;
+    font-weight: 800;
+    letter-spacing: -1px;
+    color: #c4b5fd;
+    margin-bottom: 0.2rem;
+}
+
+.brand span {
+    color: white;
+}
+
+.subtitle {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin-bottom: 1.5rem;
+}
+
+.hero {
+    text-align: center;
+    padding: 4rem 1rem 2rem;
+}
+
+.hero-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+}
+
+.hero-title {
+    font-size: 2.3rem;
+    font-weight: 800;
+    background: linear-gradient(90deg, #c4b5fd, #a78bfa, #e9d5ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.hero-description {
+    color: var(--muted);
+    font-size: 1rem;
+}
+
+.feature-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 1.2rem;
+    min-height: 120px;
+    margin-bottom: 0.5rem;
+}
+
+.feature-icon {
+    font-size: 1.5rem;
+}
+
+.feature-title {
+    color: var(--text);
+    font-weight: 700;
+    margin-top: 0.5rem;
+}
+
+.feature-description {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.welcome-card {
+    background: linear-gradient(135deg, #21183d, #17152b);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+/* Responsive layout */
+
+@media (max-width: 700px) {
+    .block-container {
+        padding: 1rem;
+    }
+
+    .hero-title {
+        font-size: 1.8rem;
+    }
+}

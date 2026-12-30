@@ -1,3 +1,4 @@
+
 import streamlit as st
 import sqlite3
 import hashlib
@@ -33,7 +34,7 @@ st.set_page_config(
 
 
 # ==========================================
-# LOAD CUSTOM CSS
+# CUSTOM CSS
 # ==========================================
 
 def load_css():
@@ -62,7 +63,6 @@ def get_db():
 
 def init_db():
     with get_db() as conn:
-
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,11 +110,9 @@ def register_user(username, password):
     try:
         with get_db() as conn:
             cursor = conn.execute(
-                """
-                INSERT INTO users
+                """INSERT INTO users
                 (username, salt, password_hash)
-                VALUES (?, ?, ?)
-                """,
+                VALUES (?, ?, ?)""",
                 (username, salt.hex(), password_hash)
             )
             return cursor.lastrowid
@@ -124,7 +122,6 @@ def register_user(username, password):
 
 
 def authenticate_user(username, password):
-
     with get_db() as conn:
         user = conn.execute(
             "SELECT * FROM users WHERE username = ?",
@@ -147,7 +144,6 @@ def authenticate_user(username, password):
 
 
 def create_chat(user_id):
-
     with get_db() as conn:
         cursor = conn.execute(
             "INSERT INTO chats (user_id) VALUES (?)",
@@ -157,46 +153,36 @@ def create_chat(user_id):
 
 
 def get_chats(user_id):
-
     with get_db() as conn:
         return conn.execute(
-            """
-            SELECT * FROM chats
+            """SELECT * FROM chats
             WHERE user_id = ?
-            ORDER BY id DESC
-            """,
+            ORDER BY id DESC""",
             (user_id,)
         ).fetchall()
 
 
 def get_messages(chat_id):
-
     with get_db() as conn:
         return conn.execute(
-            """
-            SELECT role, content FROM messages
+            """SELECT role, content FROM messages
             WHERE chat_id = ?
-            ORDER BY id
-            """,
+            ORDER BY id""",
             (chat_id,)
         ).fetchall()
 
 
 def save_message(chat_id, role, content):
-
     with get_db() as conn:
         conn.execute(
-            """
-            INSERT INTO messages
+            """INSERT INTO messages
             (chat_id, role, content)
-            VALUES (?, ?, ?)
-            """,
+            VALUES (?, ?, ?)""",
             (chat_id, role, content)
         )
 
 
 def update_chat_title(chat_id, title):
-
     with get_db() as conn:
         conn.execute(
             "UPDATE chats SET title = ? WHERE id = ?",
@@ -222,13 +208,9 @@ if "current_chat_id" not in st.session_state:
 # ==========================================
 
 def show_brand():
-
     st.markdown(
         """
-        <div class="brand">
-            ✦ SmartChat <span>AI</span>
-        </div>
-
+        <div class="brand">✦ SmartChat <span>AI</span></div>
         <div class="subtitle">
             Your ideas deserve an intelligent conversation.
         </div>
@@ -245,23 +227,24 @@ if st.session_state.user_id is None:
 
     show_brand()
 
+    # Corrected welcome section
     st.markdown(
         """
         <div class="hero">
-            <div class="hero-icon">🤖</div>
-
-            <div class="hero-title">
-                Meet your intelligent assistant
-            </div>
-
-            <div class="hero-description">
-                Ask questions, explore ideas, learn and create.
-                Your AI conversation starts here.
-            </div>
-        </div>
         """,
         unsafe_allow_html=True
     )
+
+    st.markdown(
+        "### 🤖 Meet your intelligent assistant"
+    )
+
+    st.markdown(
+        "Ask questions, explore ideas, learn and create. "
+        "Your AI conversation starts here."
+    )
+
+    st.markdown("</div>", unsafe_allow_html=True)
 
     col1, col2, col3 = st.columns([1, 2, 1])
 
@@ -272,14 +255,10 @@ if st.session_state.user_id is None:
         )
 
         # LOGIN
-
         with login_tab:
 
             st.subheader("Welcome back!")
-
-            st.caption(
-                "Sign in to continue your conversations."
-            )
+            st.caption("Sign in to continue your conversations.")
 
             with st.form("login_form"):
 
@@ -311,20 +290,13 @@ if st.session_state.user_id is None:
                         st.rerun()
 
                     else:
+                        st.error("Incorrect username or password.")
 
-                        st.error(
-                            "Incorrect username or password."
-                        )
-
-        # REGISTRATION
-
+        # REGISTER
         with register_tab:
 
             st.subheader("Create your account")
-
-            st.caption(
-                "Join SmartChat AI and start exploring."
-            )
+            st.caption("Join SmartChat AI and start exploring.")
 
             with st.form("register_form"):
 
@@ -352,28 +324,20 @@ if st.session_state.user_id is None:
                     username = new_username.strip()
 
                     if not username or not new_password:
-
-                        st.error(
-                            "Please complete all fields."
-                        )
+                        st.error("Please complete all fields.")
 
                     elif len(username) < 3:
-
                         st.error(
                             "Username needs at least 3 characters."
                         )
 
                     elif len(new_password) < 8:
-
                         st.error(
                             "Password needs at least 8 characters."
                         )
 
                     elif new_password != confirm_password:
-
-                        st.error(
-                            "Passwords do not match."
-                        )
+                        st.error("Passwords do not match.")
 
                     else:
 
@@ -389,14 +353,10 @@ if st.session_state.user_id is None:
                             st.session_state.current_chat_id = None
 
                             st.success("Account created!")
-
                             st.rerun()
 
                         else:
-
-                            st.error(
-                                "That username already exists."
-                            )
+                            st.error("That username already exists.")
 
     st.stop()
 
@@ -411,8 +371,6 @@ username = st.session_state.get(
     "username",
     "User"
 )
-
-# Get Groq API key from Streamlit Secrets or .env
 
 api_key = get_secret("GROQ_API_KEY")
 
@@ -449,7 +407,6 @@ with st.sidebar:
     ):
 
         st.session_state.current_chat_id = create_chat(user_id)
-
         st.rerun()
 
     st.divider()
@@ -459,10 +416,7 @@ with st.sidebar:
     chats = get_chats(user_id)
 
     if not chats:
-
-        st.caption(
-            "Your conversations will appear here."
-        )
+        st.caption("Your conversations will appear here.")
 
     for chat in chats:
 
@@ -476,8 +430,8 @@ with st.sidebar:
         )
 
         button_label = (
-            "● " if is_selected else "  "
-        ) + title
+            ("● " if is_selected else "  ") + title
+        )
 
         if st.button(
             button_label,
@@ -486,7 +440,6 @@ with st.sidebar:
         ):
 
             st.session_state.current_chat_id = chat["id"]
-
             st.rerun()
 
     st.divider()
@@ -521,23 +474,19 @@ if st.session_state.current_chat_id not in valid_chat_ids:
         chats[0]["id"] if chats else create_chat(user_id)
     )
 
+
 chat_id = st.session_state.current_chat_id
 
 
+# Main header
 st.markdown(
     """
     <div style="display:flex; align-items:center; gap:10px;">
-
-        <span style="font-size:1.7rem;">
-            ✦
-        </span>
-
+        <span style="font-size:1.7rem;">✦</span>
         <span style="font-size:1.35rem; font-weight:750;">
             SmartChat AI
         </span>
-
     </div>
-
     <p style="color:#9996b2; margin-top:4px;">
         Your personal space to think, learn and create.
     </p>
@@ -547,34 +496,19 @@ st.markdown(
 
 st.divider()
 
+
+# ==========================================
+# CHAT WELCOME SECTION
+# ==========================================
+
 messages = get_messages(chat_id)
-
-
-# ==========================================
-# WELCOME SCREEN
-# ==========================================
 
 if not messages:
 
+    st.markdown("## ✨ What can I help you with?")
+
     st.markdown(
-        """
-        <div class="hero" style="padding-top:2rem;">
-
-            <div class="hero-icon">
-                ✨
-            </div>
-
-            <div class="hero-title">
-                What can I help you with?
-            </div>
-
-            <div class="hero-description">
-                Ask anything. Let's figure it out together.
-            </div>
-
-        </div>
-        """,
-        unsafe_allow_html=True
+        "Ask anything. Let's figure it out together."
     )
 
     col1, col2 = st.columns(2)
@@ -666,9 +600,7 @@ if prompt:
 
     if not messages:
 
-        title = " ".join(
-            prompt.split()[:6]
-        )
+        title = " ".join(prompt.split()[:6])
 
         update_chat_title(
             chat_id,
@@ -681,9 +613,7 @@ if prompt:
 
     with st.chat_message("assistant"):
 
-        with st.spinner(
-            "SmartChat AI is thinking..."
-        ):
+        with st.spinner("SmartChat AI is thinking..."):
 
             try:
 
@@ -713,13 +643,10 @@ if prompt:
                     ],
 
                     temperature=0.7,
-
                     max_tokens=1024
                 )
 
-                answer = (
-                    response.choices[0].message.content
-                )
+                answer = response.choices[0].message.content
 
                 st.markdown(answer)
 

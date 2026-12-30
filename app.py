@@ -14,12 +14,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DB_NAME = "smartchat.db"
-MODEL_NAME = "openai/gpt-oss-120b"
-
-MAX_TOKENS_PER_REQUEST = 8192
-MAX_CONTINUATIONS = 8
-
 
 def get_secret(key):
     try:
@@ -27,6 +21,12 @@ def get_secret(key):
     except (KeyError, FileNotFoundError):
         return os.getenv(key)
 
+
+DB_NAME = "smartchat.db"
+MODEL_NAME = "openai/gpt-oss-120b"
+
+MAX_TOKENS_PER_REQUEST = 8192
+MAX_CONTINUATIONS = 8
 
 st.set_page_config(
     page_title="SmartChat AI",
@@ -48,7 +48,7 @@ def load_css():
                 unsafe_allow_html=True
             )
     except FileNotFoundError:
-        st.warning("styles.css not found.")
+        st.warning("styles.css not found. Please create it.")
 
 
 load_css()
@@ -66,7 +66,6 @@ def get_db():
 
 def init_db():
     with get_db() as conn:
-
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,7 +121,6 @@ def register_user(username, password):
                 (username, salt.hex(), password_hash)
             )
             return cursor.lastrowid
-
     except sqlite3.IntegrityError:
         return None
 
@@ -174,9 +172,9 @@ def get_messages(chat_id):
     with get_db() as conn:
         return conn.execute(
             """
-            SELECT role, content FROM messages
+            SELECT * FROM messages
             WHERE chat_id = ?
-            ORDER BY id
+            ORDER BY id ASC
             """,
             (chat_id,)
         ).fetchall()
@@ -186,8 +184,7 @@ def save_message(chat_id, role, content):
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO messages
-            (chat_id, role, content)
+            INSERT INTO messages (chat_id, role, content)
             VALUES (?, ?, ?)
             """,
             (chat_id, role, content)
@@ -202,109 +199,35 @@ def update_chat_title(chat_id, title):
         )
 
 
-# ==========================================
-# GROQ AI - SMART RESPONSE GENERATOR
-# ==========================================
-
-def generate_complete_response(history):
-
-    system_message = {
-        "role": "system",
-        "content": (
-            "You are SmartChat AI, a helpful, intelligent and "
-            "friendly assistant. Behave like a high-quality "
-            "general-purpose AI assistant. Give concise answers "
-            "for simple questions and detailed explanations when "
-            "the question requires them. Use examples, headings, "
-            "lists and code when useful. Always aim to finish "
-            "sentences, code blocks, lists and tables. Do not "
-            "unnecessarily repeat information. If the response "
-            "is interrupted by an output limit, continue from "
-            "exactly where you stopped when asked."
-        )
-    }
-
-    conversation = [
-        system_message
-    ]
-
-    for message in history:
-        conversation.append({
-            "role": message["role"],
-            "content": message["content"]
-        })
-
-    answer_parts = []
-    finish_reason = None
-
-    for attempt in range(MAX_CONTINUATIONS):
-
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=conversation,
-            temperature=0.7,
-            max_completion_tokens=MAX_TOKENS_PER_REQUEST
-        )
-
-        choice = response.choices[0]
-
-        answer_part = choice.message.content or ""
-        finish_reason = choice.finish_reason
-
-        if answer_part.strip():
-            answer_parts.append(answer_part)
-
-        # Stop when the model has completed its answer.
-        if finish_reason != "length":
-            break
-
-        # Continue only when the model reports an output limit.
-        conversation.append({
-            "role": "assistant",
-            "content": answer_part
-        })
-
-        conversation.append({
-            "role": "user",
-            "content": (
-                "Continue your previous answer from exactly "
-                "where it stopped. Do not repeat completed "
-                "content. Finish the remaining explanation, "
-                "sentence, list, table or code."
-            )
-        })
-
-    complete_answer = "\n\n".join(answer_parts)
-
-    return complete_answer, finish_reason, len(answer_parts)
-
-
-# ==========================================
-# INITIALIZE
-# ==========================================
-
 init_db()
+
+
+# ==========================================
+# SESSION STATE
+# ==========================================
 
 if "user_id" not in st.session_state:
     st.session_state.user_id = None
 
+if "username" not in st.session_state:
+    st.session_state.username = None
+
 if "current_chat_id" not in st.session_state:
     st.session_state.current_chat_id = None
 
-if "pending_prompt" not in st.session_state:
-    st.session_state.pending_prompt = None
-
 
 # ==========================================
-# BRAND HEADER
+# BRAND
 # ==========================================
 
 def show_brand():
     st.markdown(
         """
-        <div class="brand">✦ SmartChat <span>AI</span></div>
-        <div class="subtitle">
-            Your ideas deserve an intelligent conversation.
+        <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:30px;">✦</span>
+            <span style="font-size:23px;font-weight:800;">
+                SmartChat AI
+            </span>
         </div>
         """,
         unsafe_allow_html=True
@@ -317,18 +240,12 @@ def show_brand():
 
 if st.session_state.user_id is None:
 
-    show_brand()
-
-    st.markdown("## 🤖 Meet your intelligent assistant")
-
-    st.markdown(
-        "Ask questions, explore ideas, learn and create. "
-        "Your AI conversation starts here."
-    )
-
     col1, col2, col3 = st.columns([1, 2, 1])
 
     with col2:
+
+        show_brand()
+        st.divider()
 
         login_tab, register_tab = st.tabs(
             ["🔐 Login", "✨ Create Account"]
@@ -337,10 +254,7 @@ if st.session_state.user_id is None:
         with login_tab:
 
             st.subheader("Welcome back!")
-
-            st.caption(
-                "Sign in to continue your conversations."
-            )
+            st.caption("Sign in to continue your conversations.")
 
             with st.form("login_form"):
 
@@ -372,23 +286,16 @@ if st.session_state.user_id is None:
                         st.rerun()
 
                     else:
-                        st.error(
-                            "Incorrect username or password."
-                        )
+                        st.error("Incorrect username or password.")
 
         with register_tab:
 
             st.subheader("Create your account")
-
-            st.caption(
-                "Join SmartChat AI and start exploring."
-            )
+            st.caption("Join SmartChat AI and start exploring.")
 
             with st.form("register_form"):
 
-                new_username = st.text_input(
-                    "Choose a username"
-                )
+                new_username = st.text_input("Choose a username")
 
                 new_password = st.text_input(
                     "Create a password",
@@ -413,14 +320,10 @@ if st.session_state.user_id is None:
                         st.error("Please complete all fields.")
 
                     elif len(username) < 3:
-                        st.error(
-                            "Username needs at least 3 characters."
-                        )
+                        st.error("Username needs at least 3 characters.")
 
                     elif len(new_password) < 8:
-                        st.error(
-                            "Password needs at least 8 characters."
-                        )
+                        st.error("Password needs at least 8 characters.")
 
                     elif new_password != confirm_password:
                         st.error("Passwords do not match.")
@@ -442,9 +345,7 @@ if st.session_state.user_id is None:
                             st.rerun()
 
                         else:
-                            st.error(
-                                "That username already exists."
-                            )
+                            st.error("That username already exists.")
 
     st.stop()
 
@@ -454,11 +355,7 @@ if st.session_state.user_id is None:
 # ==========================================
 
 user_id = st.session_state.user_id
-
-username = st.session_state.get(
-    "username",
-    "User"
-)
+username = st.session_state.get("username", "User")
 
 api_key = get_secret("GROQ_API_KEY")
 
@@ -470,6 +367,77 @@ if not api_key:
     st.stop()
 
 client = Groq(api_key=api_key)
+
+
+# ==========================================
+# AI RESPONSE GENERATION
+# ==========================================
+
+def generate_complete_response(history):
+
+    system_message = {
+        "role": "system",
+        "content": (
+            "You are SmartChat AI, a helpful, intelligent and "
+            "friendly assistant. Behave like a high-quality "
+            "general-purpose AI assistant. Give concise answers "
+            "for simple questions and detailed explanations "
+            "when the question requires them. Use examples, "
+            "headings, lists and code when useful. Always aim "
+            "to finish sentences, code blocks, lists and tables. "
+            "Do not unnecessarily repeat information."
+        )
+    }
+
+    conversation = [system_message]
+
+    for message in history:
+        conversation.append({
+            "role": message["role"],
+            "content": message["content"]
+        })
+
+    answer_parts = []
+    finish_reason = None
+
+    for attempt in range(MAX_CONTINUATIONS):
+
+        response = client.chat.completions.create(
+            model=MODEL_NAME,
+            messages=conversation,
+            temperature=0.7,
+            max_completion_tokens=MAX_TOKENS_PER_REQUEST
+        )
+
+        choice = response.choices[0]
+
+        answer_part = choice.message.content or ""
+        finish_reason = choice.finish_reason
+
+        if answer_part.strip():
+            answer_parts.append(answer_part)
+
+        if finish_reason != "length":
+            break
+
+        conversation.append({
+            "role": "assistant",
+            "content": answer_part
+        })
+
+        conversation.append({
+            "role": "user",
+            "content": (
+                "Continue your previous answer from exactly "
+                "where it stopped. Do not repeat completed "
+                "content. Finish the remaining explanation, "
+                "sentence, list, table or code."
+            )
+        })
+
+    complete_answer = "\n\n".join(answer_parts)
+
+    return complete_answer, finish_reason, len(answer_parts)
 
 
 # ==========================================
@@ -485,7 +453,7 @@ with st.sidebar:
     st.write(f"Hello, **{username}**!")
 
     if st.button(
-        "＋ New Conversation",
+        "＋  New Conversation",
         use_container_width=True
     ):
         st.session_state.current_chat_id = create_chat(user_id)
@@ -511,9 +479,7 @@ with st.sidebar:
             st.session_state.current_chat_id == chat["id"]
         )
 
-        button_label = (
-            ("● " if is_selected else "  ") + title
-        )
+        button_label = ("● " if is_selected else "  ") + title
 
         if st.button(
             button_label,
@@ -543,9 +509,7 @@ with st.sidebar:
 
 chats = get_chats(user_id)
 
-valid_chat_ids = [
-    chat["id"] for chat in chats
-]
+valid_chat_ids = [chat["id"] for chat in chats]
 
 if st.session_state.current_chat_id not in valid_chat_ids:
 
@@ -557,13 +521,13 @@ chat_id = st.session_state.current_chat_id
 
 st.markdown(
     """
-    <div style="display:flex; align-items:center; gap:10px;">
+    <div style="display:flex;align-items:center;gap:10px;">
         <span style="font-size:1.7rem;">✦</span>
-        <span style="font-size:1.35rem; font-weight:750;">
+        <span style="font-size:1.35rem;font-weight:750;">
             SmartChat AI
         </span>
     </div>
-    <p style="color:#9996b2; margin-top:4px;">
+    <p style="color:#9996b2;margin-top:4px;">
         Your personal space to think, learn and create.
     </p>
     """,
@@ -572,19 +536,28 @@ st.markdown(
 
 st.divider()
 
-
-# ==========================================
-# CHAT WELCOME SECTION
-# ==========================================
-
 messages = get_messages(chat_id)
+
+
+# ==========================================
+# WELCOME SCREEN AND SUGGESTED PROMPTS
+# ==========================================
 
 if not messages:
 
-    st.markdown("## ✨ What can I help you with?")
-
     st.markdown(
-        "Ask anything. Let's figure it out together."
+        """
+        <div class="hero" style="padding-top:2rem;">
+            <div class="hero-icon">✨</div>
+            <div class="hero-title">
+                What can I help you with?
+            </div>
+            <div class="hero-description">
+                Ask anything. Let's figure it out together.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
     )
 
     col1, col2 = st.columns(2)
@@ -592,7 +565,7 @@ if not messages:
     with col1:
 
         if st.button(
-            "💻 Explain a coding concept",
+            "💻  Explain a coding concept",
             use_container_width=True
         ):
             st.session_state.pending_prompt = (
@@ -601,7 +574,7 @@ if not messages:
             st.rerun()
 
         if st.button(
-            "📚 Help me study",
+            "📚  Help me study",
             use_container_width=True
         ):
             st.session_state.pending_prompt = (
@@ -612,7 +585,7 @@ if not messages:
     with col2:
 
         if st.button(
-            "💡 Generate creative ideas",
+            "💡  Generate creative ideas",
             use_container_width=True
         ):
             st.session_state.pending_prompt = (
@@ -621,7 +594,7 @@ if not messages:
             st.rerun()
 
         if st.button(
-            "✍️ Improve my writing",
+            "✍️  Improve my writing",
             use_container_width=True
         ):
             st.session_state.pending_prompt = (
@@ -644,16 +617,23 @@ for message in messages:
 # MESSAGE INPUT AND AI RESPONSE
 # ==========================================
 
-prompt = st.session_state.pop(
+# IMPORTANT FIX:
+# Always render chat input, even when a suggested
+# prompt has been selected.
+
+typed_prompt = st.chat_input(
+    "Message SmartChat AI...",
+    key="chat_input"
+)
+
+# Retrieve suggested prompt, if available.
+suggested_prompt = st.session_state.pop(
     "pending_prompt",
     None
 )
 
-if not prompt:
-    prompt = st.chat_input(
-        "Message SmartChat AI...",
-        key="chat_input"
-    )
+# Give priority to the suggested prompt.
+prompt = suggested_prompt or typed_prompt
 
 
 if prompt:
@@ -664,19 +644,22 @@ if prompt:
         prompt
     )
 
+    # Set chat title for the first message.
     if not messages:
 
         title = " ".join(prompt.split()[:6])
-        update_chat_title(chat_id, title)
+
+        update_chat_title(
+            chat_id,
+            title
+        )
 
     with st.chat_message("user"):
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
 
-        with st.spinner(
-            "SmartChat AI is preparing your answer..."
-        ):
+        with st.spinner("SmartChat AI is thinking..."):
 
             try:
 
@@ -701,15 +684,14 @@ if prompt:
                         and parts >= MAX_CONTINUATIONS
                     ):
                         st.warning(
-                            "The continuation limit was reached. "
-                            "Some content may remain. Ask SmartChat "
-                            "AI to continue from where it stopped."
+                            "The response reached its continuation "
+                            "limit. Ask me to continue."
                         )
 
                 else:
+
                     st.error(
-                        "The AI returned an empty response. "
-                        "Please try again."
+                        "No response received. Please try again."
                     )
 
             except Exception as error:

@@ -8,7 +8,6 @@ import os
 from groq import Groq
 from dotenv import load_dotenv
 
-
 # ==========================================
 # CONFIGURATION
 # ==========================================
@@ -17,6 +16,9 @@ load_dotenv()
 
 DB_NAME = "smartchat.db"
 MODEL_NAME = "openai/gpt-oss-120b"
+
+MAX_TOKENS_PER_REQUEST = 8192
+MAX_CONTINUATIONS = 8
 
 
 def get_secret(key):
@@ -46,7 +48,7 @@ def load_css():
                 unsafe_allow_html=True
             )
     except FileNotFoundError:
-        pass
+        st.warning("styles.css not found.")
 
 
 load_css()
@@ -106,13 +108,11 @@ def hash_password(password, salt):
 
 
 def register_user(username, password):
-
     salt = secrets.token_bytes(16)
     password_hash = hash_password(password, salt)
 
     try:
         with get_db() as conn:
-
             cursor = conn.execute(
                 """
                 INSERT INTO users
@@ -121,7 +121,6 @@ def register_user(username, password):
                 """,
                 (username, salt.hex(), password_hash)
             )
-
             return cursor.lastrowid
 
     except sqlite3.IntegrityError:
@@ -129,9 +128,7 @@ def register_user(username, password):
 
 
 def authenticate_user(username, password):
-
     with get_db() as conn:
-
         user = conn.execute(
             "SELECT * FROM users WHERE username = ?",
             (username,)
@@ -141,7 +138,6 @@ def authenticate_user(username, password):
         return None
 
     salt = bytes.fromhex(user["salt"])
-
     entered_hash = hash_password(password, salt)
 
     if secrets.compare_digest(
@@ -154,21 +150,16 @@ def authenticate_user(username, password):
 
 
 def create_chat(user_id):
-
     with get_db() as conn:
-
         cursor = conn.execute(
             "INSERT INTO chats (user_id) VALUES (?)",
             (user_id,)
         )
-
         return cursor.lastrowid
 
 
 def get_chats(user_id):
-
     with get_db() as conn:
-
         return conn.execute(
             """
             SELECT * FROM chats
@@ -180,9 +171,7 @@ def get_chats(user_id):
 
 
 def get_messages(chat_id):
-
     with get_db() as conn:
-
         return conn.execute(
             """
             SELECT role, content FROM messages
@@ -194,9 +183,7 @@ def get_messages(chat_id):
 
 
 def save_message(chat_id, role, content):
-
     with get_db() as conn:
-
         conn.execute(
             """
             INSERT INTO messages
@@ -208,9 +195,7 @@ def save_message(chat_id, role, content):
 
 
 def update_chat_title(chat_id, title):
-
     with get_db() as conn:
-
         conn.execute(
             "UPDATE chats SET title = ? WHERE id = ?",
             (title, chat_id)
@@ -218,24 +203,84 @@ def update_chat_title(chat_id, title):
 
 
 # ==========================================
-# BRAND HEADER
+# GROQ AI - SMART RESPONSE GENERATOR
 # ==========================================
 
-def show_brand():
+def generate_complete_response(history):
 
-    st.markdown(
-        """
-        <div class="brand">✦ SmartChat <span>AI</span></div>
-        <div class="subtitle">
-            Your ideas deserve an intelligent conversation.
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+    system_message = {
+        "role": "system",
+        "content": (
+            "You are SmartChat AI, a helpful, intelligent and "
+            "friendly assistant. Behave like a high-quality "
+            "general-purpose AI assistant. Give concise answers "
+            "for simple questions and detailed explanations when "
+            "the question requires them. Use examples, headings, "
+            "lists and code when useful. Always aim to finish "
+            "sentences, code blocks, lists and tables. Do not "
+            "unnecessarily repeat information. If the response "
+            "is interrupted by an output limit, continue from "
+            "exactly where you stopped when asked."
+        )
+    }
+
+    conversation = [
+        system_message
+    ]
+
+    for message in history:
+        conversation.append({
+            "role": message["role"],
+            "content": message["content"]
+        })
+
+    answer_parts = []
+    finish_reason = None
+
+    for attempt in range(MAX_CONTINUATIONS):
+
+        response = client.chat.completions.create(
+            model=MODEL_NAME,
+            messages=conversation,
+            temperature=0.7,
+            max_completion_tokens=MAX_TOKENS_PER_REQUEST
+        )
+
+        choice = response.choices[0]
+
+        answer_part = choice.message.content or ""
+        finish_reason = choice.finish_reason
+
+        if answer_part.strip():
+            answer_parts.append(answer_part)
+
+        # Stop when the model has completed its answer.
+        if finish_reason != "length":
+            break
+
+        # Continue only when the model reports an output limit.
+        conversation.append({
+            "role": "assistant",
+            "content": answer_part
+        })
+
+        conversation.append({
+            "role": "user",
+            "content": (
+                "Continue your previous answer from exactly "
+                "where it stopped. Do not repeat completed "
+                "content. Finish the remaining explanation, "
+                "sentence, list, table or code."
+            )
+        })
+
+    complete_answer = "\n\n".join(answer_parts)
+
+    return complete_answer, finish_reason, len(answer_parts)
 
 
 # ==========================================
-# INITIALIZE APP
+# INITIALIZE
 # ==========================================
 
 init_db()
@@ -251,6 +296,22 @@ if "pending_prompt" not in st.session_state:
 
 
 # ==========================================
+# BRAND HEADER
+# ==========================================
+
+def show_brand():
+    st.markdown(
+        """
+        <div class="brand">✦ SmartChat <span>AI</span></div>
+        <div class="subtitle">
+            Your ideas deserve an intelligent conversation.
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+
+# ==========================================
 # LOGIN AND REGISTRATION
 # ==========================================
 
@@ -258,29 +319,12 @@ if st.session_state.user_id is None:
 
     show_brand()
 
-    st.write("")
-
-    # Welcome section - native Streamlit components
-    st.markdown("---")
+    st.markdown("## 🤖 Meet your intelligent assistant")
 
     st.markdown(
-        "<h2 style='text-align:center;'>"
-        "🤖 Meet your intelligent assistant"
-        "</h2>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<p style='text-align:center; color:#9996b2;'>"
-        "Ask questions, explore ideas, learn and create.<br>"
+        "Ask questions, explore ideas, learn and create. "
         "Your AI conversation starts here."
-        "</p>",
-        unsafe_allow_html=True
     )
-
-    st.markdown("---")
-
-    st.write("")
 
     col1, col2, col3 = st.columns([1, 2, 1])
 
@@ -290,7 +334,6 @@ if st.session_state.user_id is None:
             ["🔐 Login", "✨ Create Account"]
         )
 
-        # LOGIN
         with login_tab:
 
             st.subheader("Welcome back!")
@@ -329,12 +372,10 @@ if st.session_state.user_id is None:
                         st.rerun()
 
                     else:
-
                         st.error(
                             "Incorrect username or password."
                         )
 
-        # CREATE ACCOUNT
         with register_tab:
 
             st.subheader("Create your account")
@@ -369,28 +410,20 @@ if st.session_state.user_id is None:
                     username = new_username.strip()
 
                     if not username or not new_password:
-
-                        st.error(
-                            "Please complete all fields."
-                        )
+                        st.error("Please complete all fields.")
 
                     elif len(username) < 3:
-
                         st.error(
                             "Username needs at least 3 characters."
                         )
 
                     elif len(new_password) < 8:
-
                         st.error(
                             "Password needs at least 8 characters."
                         )
 
                     elif new_password != confirm_password:
-
-                        st.error(
-                            "Passwords do not match."
-                        )
+                        st.error("Passwords do not match.")
 
                     else:
 
@@ -406,11 +439,9 @@ if st.session_state.user_id is None:
                             st.session_state.current_chat_id = None
 
                             st.success("Account created!")
-
                             st.rerun()
 
                         else:
-
                             st.error(
                                 "That username already exists."
                             )
@@ -432,14 +463,11 @@ username = st.session_state.get(
 api_key = get_secret("GROQ_API_KEY")
 
 if not api_key:
-
     st.error(
         "Groq API key not found. Add GROQ_API_KEY "
-        "to your .env file locally or to Streamlit Cloud Secrets."
+        "to your .env file or Streamlit Cloud Secrets."
     )
-
     st.stop()
-
 
 client = Groq(api_key=api_key)
 
@@ -451,20 +479,16 @@ client = Groq(api_key=api_key)
 with st.sidebar:
 
     show_brand()
-
     st.divider()
 
     st.markdown("### 👤 Your Account")
-
     st.write(f"Hello, **{username}**!")
 
     if st.button(
         "＋ New Conversation",
         use_container_width=True
     ):
-
         st.session_state.current_chat_id = create_chat(user_id)
-
         st.rerun()
 
     st.divider()
@@ -474,10 +498,7 @@ with st.sidebar:
     chats = get_chats(user_id)
 
     if not chats:
-
-        st.caption(
-            "Your conversations will appear here."
-        )
+        st.caption("Your conversations will appear here.")
 
     for chat in chats:
 
@@ -499,9 +520,7 @@ with st.sidebar:
             key=f"chat_{chat['id']}",
             use_container_width=True
         ):
-
             st.session_state.current_chat_id = chat["id"]
-
             st.rerun()
 
     st.divider()
@@ -512,11 +531,9 @@ with st.sidebar:
         "🚪 Logout",
         use_container_width=True
     ):
-
         st.session_state.user_id = None
         st.session_state.username = None
         st.session_state.current_chat_id = None
-
         st.rerun()
 
 
@@ -536,11 +553,8 @@ if st.session_state.current_chat_id not in valid_chat_ids:
         chats[0]["id"] if chats else create_chat(user_id)
     )
 
-
 chat_id = st.session_state.current_chat_id
 
-
-# Main heading
 st.markdown(
     """
     <div style="display:flex; align-items:center; gap:10px;">
@@ -549,7 +563,6 @@ st.markdown(
             SmartChat AI
         </span>
     </div>
-
     <p style="color:#9996b2; margin-top:4px;">
         Your personal space to think, learn and create.
     </p>
@@ -568,17 +581,11 @@ messages = get_messages(chat_id)
 
 if not messages:
 
-    st.write("")
-
-    st.markdown(
-        "## ✨ What can I help you with?"
-    )
+    st.markdown("## ✨ What can I help you with?")
 
     st.markdown(
         "Ask anything. Let's figure it out together."
     )
-
-    st.write("")
 
     col1, col2 = st.columns(2)
 
@@ -588,22 +595,18 @@ if not messages:
             "💻 Explain a coding concept",
             use_container_width=True
         ):
-
             st.session_state.pending_prompt = (
                 "Explain Python programming in simple language."
             )
-
             st.rerun()
 
         if st.button(
             "📚 Help me study",
             use_container_width=True
         ):
-
             st.session_state.pending_prompt = (
                 "Help me create a study plan for today."
             )
-
             st.rerun()
 
     with col2:
@@ -612,33 +615,28 @@ if not messages:
             "💡 Generate creative ideas",
             use_container_width=True
         ):
-
             st.session_state.pending_prompt = (
                 "Give me some creative project ideas."
             )
-
             st.rerun()
 
         if st.button(
             "✍️ Improve my writing",
             use_container_width=True
         ):
-
             st.session_state.pending_prompt = (
                 "Help me write a professional introduction."
             )
-
             st.rerun()
 
 
 # ==========================================
-# DISPLAY CHAT HISTORY
+# DISPLAY CONVERSATION HISTORY
 # ==========================================
 
 for message in messages:
 
     with st.chat_message(message["role"]):
-
         st.markdown(message["content"])
 
 
@@ -646,12 +644,12 @@ for message in messages:
 # MESSAGE INPUT AND AI RESPONSE
 # ==========================================
 
-prompt = st.session_state.pending_prompt
-
-st.session_state.pending_prompt = None
+prompt = st.session_state.pop(
+    "pending_prompt",
+    None
+)
 
 if not prompt:
-
     prompt = st.chat_input(
         "Message SmartChat AI...",
         key="chat_input"
@@ -669,63 +667,50 @@ if prompt:
     if not messages:
 
         title = " ".join(prompt.split()[:6])
-
-        update_chat_title(
-            chat_id,
-            title
-        )
+        update_chat_title(chat_id, title)
 
     with st.chat_message("user"):
-
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
 
         with st.spinner(
-            "SmartChat AI is thinking..."
+            "SmartChat AI is preparing your answer..."
         ):
 
             try:
 
                 history = get_messages(chat_id)
 
-                response = client.chat.completions.create(
-
-                    model=MODEL_NAME,
-
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "You are SmartChat AI, a helpful, "
-                                "friendly and intelligent assistant. "
-                                "Explain things clearly and simply."
-                            )
-                        },
-
-                        *[
-                            {
-                                "role": message["role"],
-                                "content": message["content"]
-                            }
-                            for message in history
-                        ]
-                    ],
-
-                    temperature=0.7,
-
-                    max_tokens=1024
+                answer, finish_reason, parts = (
+                    generate_complete_response(history)
                 )
 
-                answer = response.choices[0].message.content
+                if answer:
 
-                st.markdown(answer)
+                    st.markdown(answer)
 
-                save_message(
-                    chat_id,
-                    "assistant",
-                    answer
-                )
+                    save_message(
+                        chat_id,
+                        "assistant",
+                        answer
+                    )
+
+                    if (
+                        finish_reason == "length"
+                        and parts >= MAX_CONTINUATIONS
+                    ):
+                        st.warning(
+                            "The continuation limit was reached. "
+                            "Some content may remain. Ask SmartChat "
+                            "AI to continue from where it stopped."
+                        )
+
+                else:
+                    st.error(
+                        "The AI returned an empty response. "
+                        "Please try again."
+                    )
 
             except Exception as error:
 
